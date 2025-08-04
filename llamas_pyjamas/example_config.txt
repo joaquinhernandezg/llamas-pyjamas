@@ -12,6 +12,8 @@ red_flat_file = /Users/slh/Library/CloudStorage/Box-Box/slhughes/testing_files/t
 green_flat_file = /Users/slh/Library/CloudStorage/Box-Box/slhughes/testing_files/trace_flats/LLAMAS_2025-05-23T12_27_47.585_mef.fits
 blue_flat_file = /Users/slh/Library/CloudStorage/Box-Box/slhughes/testing_files/trace_flats/LLAMAS_2025-05-23T12_27_47.585_mef.fits
 
+arc_file = /Users/slh/Library/CloudStorage/Box-Box/slhughes/testing_files/LLAMAS_2025-03-02T09_50_23.699_mef.fits
+
 #science files to reduce
 science_files = /Users/slh/Library/CloudStorage/Box-Box/slhughes/testing_files/LLAMAS_2025-05-23T00_51_25.019_mef.fits
 
