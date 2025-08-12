@@ -24,18 +24,18 @@ _linefile = os.path.join(LUT_DIR, '')
 
 ### This needs to be edited to handle a trace file per channel
 #This has been independently tested
-def generate_traces(red_flat, green_flat, blue_flat, output_dir, bias=None):
-    
+def generate_traces(red_flat, green_flat, blue_flat, output_dir, bias=None, QA_dir=None):
+
     if not os.path.exists(output_dir):
         os.makedirs(output_dir)
-    
+
     assert os.path.exists(red_flat), "Red flat file does not exist."
     assert os.path.exists(green_flat), "Green flat file does not exist."
     assert os.path.exists(blue_flat), "Blue flat file does not exist."
 
-    run_ray_tracing(red_flat, outpath=output_dir, channel='red', use_bias=bias)
-    run_ray_tracing(green_flat, outpath=output_dir, channel='green', use_bias=bias)
-    run_ray_tracing(blue_flat, outpath=output_dir, channel='blue', use_bias=bias)
+    run_ray_tracing(red_flat, outpath=output_dir, channel='red', use_bias=bias, QA_dir=QA_dir)
+    run_ray_tracing(green_flat, outpath=output_dir, channel='green', use_bias=bias, QA_dir=QA_dir)
+    run_ray_tracing(blue_flat, outpath=output_dir, channel='blue', use_bias=bias, QA_dir=QA_dir)
     print(f"Traces generated and saved to {output_dir}")
 
     return
@@ -45,7 +45,7 @@ def generate_traces(red_flat, green_flat, blue_flat, output_dir, bias=None):
 #currently designed to use skyflats
 #only used for generating new wl solutions
 def extract_flat_field(flat_file_dir, output_dir, use_bias=None):
-    
+
     if not os.path.exists(output_dir):
         os.makedirs(output_dir)
 
@@ -78,7 +78,7 @@ def calc_wavelength_soln(arc_file, output_dir, bias=None):
 
     with open(arc_picklename, 'rb') as fp:
         batch_data = pickle.load(fp)
-    
+
     arcdict = ExtractLlamas.loadExtraction(arc_picklename)
     arcspec, metadata = arcdict['extractions'], arcdict['metadata']
 
@@ -99,16 +99,16 @@ def correct_wavelengths(science_extraction_file, soln=None):
     if soln is None:
         # Load the reference arc dictionary if not provided
         arcdict = ExtractLlamas.loadExtraction(os.path.join(LUT_DIR, 'LLAMAS_reference_arc.pkl'))
-    
+
     _science = ExtractLlamas.loadExtraction(science_extraction_file)
     extractions, metadata, primary_hdr = _science['extractions'], _science['metadata'], _science['primary_header']
     print(f'extractions: {extractions}')
     print(f'metadata: {metadata}')
     std_wvcal = arc.arcTransfer(_science, arcdict,)
-    
+
     print(f'std_wvcal: {std_wvcal}')
-    print(f'std_wvcal metadata: {std_wvcal.get('metadata', {})}')
-    
+    print(f'std_wvcal metadata: {std_wvcal.get("metadata", {})}')
+
     return std_wvcal, primary_hdr
 
 
@@ -116,40 +116,40 @@ def correct_wavelengths(science_extraction_file, soln=None):
 def construct_cube(rss_files, output_dir, wavelength_range=None, dispersion=1.0, spatial_sampling=0.75):
     """
     Construct IFU data cubes from RSS files.
-    
+
     Parameters:
         rss_files (str or list): Path to RSS FITS file(s)
         output_dir (str): Directory to save output cubes
         wavelength_range (tuple, optional): Min/max wavelength range for output cubes
         dispersion (float): Wavelength dispersion in Angstroms/pixel
         spatial_sampling (float): Spatial sampling in arcsec/pixel
-        
+
     Returns:
         list: Paths to constructed cube files
     """
     if not os.path.exists(output_dir):
         os.makedirs(output_dir)
-        
+
     if isinstance(rss_files, str):
         rss_files = [rss_files]
-        
+
     cube_files = []
-    
+
     # Create a single logger for all cube construction
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
     logger = setup_logger(__name__, f'CubeConstruct_{timestamp}.log')
     logger.info(f"Starting cube construction for {len(rss_files)} RSS files")
-    
+
     for rss_file in rss_files:
         logger.info(f"Constructing channel cubes from RSS file: {rss_file}")
         print(f"Constructing channel cubes from RSS file: {rss_file}")
-        
+
         # Pass the common logger to the constructor
         constructor = CubeConstructor(logger=logger)
-        
+
         # Get base name for output files
         base_name = os.path.splitext(os.path.basename(rss_file))[0]
-        
+
         # Construct one cube per channel
         channel_cubes = constructor.construct_cube_from_rss(
             rss_file,
@@ -157,11 +157,11 @@ def construct_cube(rss_files, output_dir, wavelength_range=None, dispersion=1.0,
             dispersion=dispersion,
             spatial_sampling=spatial_sampling
         )
-        
+
         if channel_cubes:
             # Log which channels were found in this file
             logger.info(f"Found channels in {os.path.basename(rss_file)}: {list(channel_cubes.keys())}")
-            
+
             # Save each channel cube
             saved_paths = constructor.save_channel_cubes(
                 channel_cubes,
@@ -169,14 +169,14 @@ def construct_cube(rss_files, output_dir, wavelength_range=None, dispersion=1.0,
                 header_info={'ORIGIN': 'LLAMAS Pipeline', 'SPAXELSZ': spatial_sampling},
                 spatial_sampling=spatial_sampling
             )
-            
+
             # Add saved paths to the list
             for channel, path in saved_paths.items():
                 print(f"  - Channel {channel} cube saved: {path}")
                 cube_files.append(path)
         else:
             print(f"  No valid channel cubes constructed for {rss_file}")
-    
+
     return cube_files
 
 def main(config_path):
@@ -190,11 +190,11 @@ def main(config_path):
                 key, value = line.split('=', 1)
                 key = key.strip()
                 value = value.strip()
-                
+
                 # Handle quoted values
                 if value.startswith('"') and value.endswith('"') or value.startswith("'") and value.endswith("'"):
                     value = value[1:-1]  # Remove quotes
-                
+
                 # Handle lists of quoted values
                 elif ',' in value:
                     items = []
@@ -205,18 +205,18 @@ def main(config_path):
                             item = item[1:-1]
                         items.append(item)
                     value = items
-                    
+
                 config[key] = value
-        
+
         print(f"Loaded configuration from {config_path}")
     print("Configuration:", config)
-        
+
     if not config.get('output_dir'):
         output_dir = os.path.join(BASE_DIR, 'reduced')
     else:
         output_dir = config.get('output_dir')
     os.makedirs(output_dir, exist_ok=True)
-        
+
     if bool(config.get('generate_new_wavelength_soln')) == True:
         print("Generating new wavelength solution.")
         extract_flat_field(config.get('flat_file_dir'), config.get('output_dir'), bias_file=config.get('bias_file'))
@@ -225,8 +225,8 @@ def main(config_path):
         relative_throughput(config.get('shift_picklename'), config.get('flat_picklename'))
         arcdict = calc_wavelength_soln(config['arc_file'], config.get('output_dir'), bias=config.get('bias_file'))
         config['arcdict'] = arcdict
-        
-    
+
+
     # Set default for trace_output_dir if not present
     if 'trace_output_dir' not in config:
         trace_path = os.path.join(output_dir, 'traces')
@@ -234,7 +234,7 @@ def main(config_path):
         config['trace_output_dir'] = trace_path
     else:
         trace_path = config['trace_output_dir']
-        
+
     #set default for extraction_output_dir if not present
     if 'extraction_output_dir' not in config:
         extraction_path = os.path.join(output_dir, 'extractions')
@@ -242,12 +242,24 @@ def main(config_path):
         config['extraction_output_dir'] = extraction_path
     else:
         extraction_path = config['extraction_output_dir']
-    
+
+    #TODO: config file reading and setting defaults should be done in a separate function
+    if 'QA_output_dir' not in config:
+        qa_output_dir = os.path.join(output_dir, 'QA')
+        os.makedirs(qa_output_dir, exist_ok=True)
+        config['QA_output_dir'] = qa_output_dir
+    else:
+        qa_output_dir = config['QA_output_dir']
+
     try:
-        
-        generate_traces(config.get('red_flat_file'), config.get('green_flat_file'), config.get('blue_flat_file'), 
-                       config.get('trace_output_dir'), bias=config.get('bias_file'))
-        
+
+        generate_traces(config.get('red_flat_file'),
+                        config.get('green_flat_file'),
+                        config.get('blue_flat_file'),
+                        config.get('trace_output_dir'),
+                        bias=config.get('bias_file'),
+                        QA_dir=qa_output_dir)
+
         # Check if the generated traces have the correct number of fibers
         print("Checking fiber counts in generated traces...")
         if not count_trace_fibres(config.get('trace_output_dir')):
@@ -255,15 +267,15 @@ def main(config_path):
             config['trace_output_dir'] = CALIB_DIR
         else:
             print("Generated traces have correct fiber counts. Proceeding with new traces.")
-        
-        
+
+
        # Process science files by color if they're provided as a list
         if 'science_files' not in config:
             raise ValueError("No science files provided in the configuration.")
-    
+
         if isinstance(config['science_files'], list):
             print(f'Found {len(config["science_files"])} science files to process.')
-        
+
             for i, science_file in enumerate(config['science_files']):
                 print(f"Processing science file {i+1}/{len(config['science_files'])}: {science_file}")
                 if not os.path.exists(science_file):
@@ -278,18 +290,18 @@ def main(config_path):
         # print("Correcting wavelengths in the extracted file...")
         # correction_path = os.path.join(extraction_path, extracted_file)
         pkl_files = [os.path.join(extraction_path, f) for f in os.listdir(extraction_path) if f.endswith('.pkl') and 'corrected' not in f]
-        
+
         for index, file in enumerate(pkl_files):
             print(f"Processing extraction file {index+1}/{len(pkl_files)}: {file}")
             correction_path = file
             if not os.path.exists(correction_path):
                 raise FileNotFoundError(f"Extraction file {correction_path} does not exist.")
-            
+
             # Correct wavelengths for each extraction file
             corr_extractions, primary_hdr = correct_wavelengths(correction_path, soln=config.get('arcdict'))
-            
+
             corr_extraction_list = corr_extractions['extractions']
-            
+
             # Save the corrected extractions using the current file's base name
             base_name = os.path.splitext(os.path.basename(file))[0]
             savefile = os.path.join(extraction_path, f'{base_name}_corrected_extractions.pkl')
@@ -299,14 +311,14 @@ def main(config_path):
             timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
             rss_logger = setup_logger(__name__, f'RSSgeneration_{timestamp}.log')
             rss_logger.info(f"Starting RSS generation for {base_name}")
-            
+
             #RSS generation
             rss_gen = RSSgeneration(logger=rss_logger)
             rss_output_file = os.path.join(extraction_path, f'{base_name}_RSS.fits')
             rss_gen.generate_rss(savefile, rss_output_file)
             rss_logger.info(f"RSS file generated: {rss_output_file}")
             print(f"RSS file generated: {rss_output_file}")
-        
+
         # Updating RA and Dec in RSS files
         update_ra_dec_in_fits(rss_output_file, logger=rss_logger)
 
@@ -323,7 +335,7 @@ def main(config_path):
 
         if rss_files:
             cube_files = construct_cube(
-                rss_files, 
+                rss_files,
                 cube_output_dir,
                 wavelength_range=config.get('wavelength_range'),
                 dispersion=config.get('dispersion', 1.0),
@@ -332,9 +344,9 @@ def main(config_path):
             print(f"Cubes constructed: {cube_files}")
         else:
             print("No RSS files found for cube construction")
-                
-        
-        
+
+
+
     except Exception as e:
         traceback.print_exc()
         print(f"An error occurred: {e}")
@@ -346,6 +358,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Reduce module placeholder")
     parser.add_argument('config_file', type=str, help='Path to the configuration file')
     args = parser.parse_args()
-    
-    
+
+
     main(args.config_file)

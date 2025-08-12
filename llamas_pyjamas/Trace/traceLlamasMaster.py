@@ -1,19 +1,19 @@
 
 """
 Module: traceLlamasMaster
-This module provides functionality for processing and tracing fiber positions in LLAMAS FITS files using Ray multiprocessing to produce a set of Master traces. 
+This module provides functionality for processing and tracing fiber positions in LLAMAS FITS files using Ray multiprocessing to produce a set of Master traces.
 It includes classes and functions to handle FITS file data, detect peaks, fit B-splines, and generate trace profiles for fibers.
 Classes:
-    TraceLlamas: 
-        A class for processing and tracing fiber positions in LLAMAS FITS files. 
+    TraceLlamas:
+        A class for processing and tracing fiber positions in LLAMAS FITS files.
         It includes methods for detecting peaks, fitting B-splines, generating trace profiles, and saving trace data.
-    TraceRay(TraceLlamas): 
+    TraceRay(TraceLlamas):
         A subclass of TraceLlamas that uses Ray for parallel processing of HDU data in FITS files.
 Functions:
     run_ray_tracing(fitsfile: str, channel: str = None) -> None:
         Runs the tracing process on the specified FITS file using Ray multiprocessing.
 Usage:
-    This module can be run as a standalone script to process LLAMAS FITS files. 
+    This module can be run as a standalone script to process LLAMAS FITS files.
     Use the command line arguments to specify the input FITS file and optional parameters.
 Example:
     python traceLlamasMaster.py filename.fits --channel blue
@@ -67,17 +67,17 @@ LOG = []
 def _grab_bias_hdu(bench=None, side=None, color=None, benchside=None, dir=os.path.join(CALIB_DIR, 'combined_bias.fits')) -> fits.ImageHDU:
     """
     Retrieves the appropriate bias HDU from a combined bias file.
-    
+
     Args:
         bench (str, optional): Bench identifier (e.g., '1', '2', '3', '4').
         side (str, optional): Side identifier (e.g., 'A', 'B').
         color (str, optional): Color channel (e.g., 'red', 'green', 'blue').
         benchside (str, optional): Combined bench and side (e.g., '1A', '4B').
         dir (str, optional): Path to the combined bias file.
-        
+
     Returns:
         fits.ImageHDU: The bias HDU for the specified parameters.
-        
+
     Raises:
         ValueError: If the combination of parameters is invalid or incomplete.
     """
@@ -87,22 +87,22 @@ def _grab_bias_hdu(bench=None, side=None, color=None, benchside=None, dir=os.pat
             raise ValueError(f"Invalid benchside format: {benchside}. Expected format: 'NX' where N is bench number and X is side letter.")
         bench = benchside[0]
         side = benchside[1]
-    
+
     # Validate inputs
     if not (bench and side and color):
         raise ValueError("Must provide either (bench, side, color) or (benchside, color)")
-    
+
     bias_hdus = process_fits_by_color(dir)
-    
+
     try:
         bias_idx = idx_lookup.get((color.lower(), str(bench), side.upper()))
         print(f"Bias index: {bias_idx} for {bench}/{side}/{color}")
     except:
         raise ValueError(f"Invalid bench/side/color combination: {bench}/{side}/{color}")
-        
-    
+
+
     bias_hdu = bias_hdus[bias_idx]
-    
+
     return bias_hdu
 
 
@@ -142,7 +142,7 @@ def check_fibre_number(fibre_number: int, benchside: str) -> bool:
     if fibre_number > N_allowed:
         logger.warning(f'Fibre number {fibre_number} is out of range for benchside {benchside}.')
         allowed = False
-    
+
     return allowed
 
 
@@ -165,7 +165,7 @@ def get_fiber_position(channel:str, benchside: str, fiber: str) -> int:
     json_file = os.path.join(LUT_DIR, 'traceLUT.json')
     with open(json_file, 'r') as f:
         lut = json.load(f)
-    
+
     # Access nested structure: GreenLUT -> 1A -> fiber_number
     position = lut[channel][benchside][str(fiber)]
     return position
@@ -216,26 +216,26 @@ class TraceLlamas:
         Saves the traces to a file.
     """
 
-    
-    def __init__(self, 
+
+    def __init__(self,
                  fitsfile: str,
                  mph: Optional[int] = None,
                  master_trace: Optional[str] = None
                  ):
-        
+
         self.fitsfile = fitsfile
         self.mph = mph
         self.xmin     = 200
         self.fitspace = 10
         self.min_pkheight = 500
         self.window = 12#5 #can update to 15
-        
+
         with open(os.path.join(LUT_DIR, 'traceLUT.json'), 'r') as f:
                 LUT = json.load(f)
                 self.LUT = LUT
-        
+
         self.dead_fibres = LUT['dead_fibers']
-        
+
 
         # 1A    298 (Green) / 298 Blue
         # 1B    300 (Green) / 300 Blue
@@ -246,8 +246,8 @@ class TraceLlamas:
         # 4A    300 (Green) / 300 Blue
 
         return
-    
-    def __getstate__(self): 
+
+    def __getstate__(self):
         """
         Return the state of the object for serialization.
         This method is called by the pickle module to retrieve the current state of the object.
@@ -263,7 +263,7 @@ class TraceLlamas:
                 state.pop(attr)
 
         return state
-    
+
     def __setstate__(self, state):
         """
         Set the state of the object after deserialization.
@@ -272,11 +272,11 @@ class TraceLlamas:
         Args:
             state (dict): A dictionary representing the object's state.
         """
-        
-        self.__dict__.update(state)
-        
 
-    
+        self.__dict__.update(state)
+
+
+
     def insert_dead_fibers(self, LUT: dict, benchside: str, pkhts: list) -> list:
         """
         Inserts zero values into the pkhts list at positions specified by dead fibers.
@@ -295,14 +295,14 @@ class TraceLlamas:
         dead_fibers = sorted(dead_fibers)
 
         pkhts = pkhts.tolist()
-        
+
         for fiber in dead_fibers:
             pkhts.insert(fiber, 0)
-        
+
         return pkhts
-    
-    
-            
+
+
+
     def generate_valleys(self, tslice: float) -> Tuple[np.ndarray, ...]:
         """
         Detects valleys in the given data slice and returns their indices, depths, and an array of ones.
@@ -324,20 +324,20 @@ class TraceLlamas:
 
 
         tmp            = detect_peaks(tslice,mpd=5,threshold=10,show=False,valley=True)
-        
+
         if len(tmp) == 0:
             logger.info("No valleys detected - check threshold")
-        
+
         valley_indices = np.ndarray(len(tmp))
         valley_depths  = np.ndarray(len(tmp))
-        
+
         valley_indices = tmp.astype(float)
         valley_depths  = tslice[tmp].astype(float)
-        
+
         invvar         = np.ones(len(tmp))
-        
+
         return valley_indices, valley_depths, invvar
-    
+
     def fit_bspline(self, valley_indices: np.ndarray, valley_depths: np.ndarray, invvar: np.ndarray) -> Tuple[np.ndarray, ...]:
         """
         Fit a B-spline to the given valley indices and depths.
@@ -349,15 +349,15 @@ class TraceLlamas:
         Tuple[np.ndarray, ...]: A tuple containing the x_model and the fitted y_model values.
         """
 
-        
+
         sset = bspline(valley_indices,everyn=2) #pydl.bspline(valley_indices,everyn=2)
         res, yfit = sset.fit(valley_indices, valley_depths, invvar)
-        
+
         y_model = sset.value(self.x_model)[0]
-        
+
         return self.x_model, y_model
-    
-    
+
+
     # takes in location of xwindow, and the y_model which the the dark base level along the comb
     def fit_grid_single(self, xtmp: int) -> Tuple[float, bspline, int, np.ndarray]:
         """
@@ -378,27 +378,27 @@ class TraceLlamas:
             The fitted y-values from the B-spline model.
         """
 
-        
+
         #defining a new yslice for a given xwindow point
         ytrace = np.median(self.data[:,xtmp.astype(int)-self.window:xtmp.astype(int)+self.window],axis=1)
         #detect the valleys along this new slice
         valleys = detect_peaks(ytrace,mpd=5,show=False,valley=True)
-        
+
         nvalley = len(valleys)
 
         valley_indices = valleys.astype(float)
         valley_depths  = ytrace[valleys].astype(float)
         invvar         = np.ones(nvalley)
-        
+
 
         sset = bspline(valley_indices,everyn=2)
-            
+
         res, yfit = sset.fit(valley_indices, valley_depths, invvar)
         y_model = sset.value(self.x_model)[0]
         comb = ytrace.astype(float)-y_model
-        
+
         return comb, sset, res, yfit
-    
+
     def find_comb(self, rownum=None)-> np.ndarray:
         """
         Find and process the comb of peaks in the data.
@@ -412,7 +412,7 @@ class TraceLlamas:
         numpy.ndarray: The comb of peaks in the data slice after subtracting the fitted B-spline.
         """
 
-        
+
         # When in doubt, extract in the middle
         if (rownum == None):
             rownum = int(self.naxis1/2)
@@ -422,29 +422,57 @@ class TraceLlamas:
         #straight up to _+ 15 pixels on either side
         tslice = np.median(self.data[:,rownum-3:rownum+2],axis=1).astype(float)
         valley_indices, valley_depths, invvar = self.generate_valleys(tslice)
-        
+
         self.x_model = np.arange(self.naxis2).astype(float)
-        
-        
+
+
         sset = bspline(valley_indices,everyn=2, nord=2)
         res, yfit = sset.fit(valley_indices, valley_depths, invvar)
-        
+
         #x_model = np.arange(self.naxis2).astype(float)
         self.y_model = sset.value(self.x_model)[0]
-        
-        self.min_pkheight = 10000    
+
+        self.min_pkheight = 10000
         if self.channel.lower() == 'blue':
             self.min_pkheight = 5000
-        
+
 
         self.comb = tslice - self.y_model
-        
+
         self.peaks, self.peak_properties = find_peaks(self.comb,distance=5,height=100,threshold=None, prominence=500)
         self.pkht = self.peak_properties['peak_heights']
-        
+
         return self.comb
-    
-         
+
+    def set_hdu_data(self, hdu_data: np.ndarray, hdu_header: dict) -> None:
+        """
+        Sets the HDU data and header for processing.
+        Parameters:
+        -----------
+        hdu_data : np.ndarray
+            The data array from the HDU to be processed.
+        hdu_header : dict
+            The header information associated with the HDU data.
+        """
+        self.data = hdu_data.astype(float)
+        self.hdr = hdu_header
+        # Case sensitive when converted into a dict for ray processing
+
+        if not 'COLOR' in self.hdr:
+                camname = self.hdr['CAM_NAME']
+                self.channel = camname.split('_')[1].lower()
+                self.bench = camname.split('_')[0][0]
+                self.side = camname.split('_')[0][1]
+        else:
+            self.channel = self.hdr['COLOR'].lower()
+            self.bench = self.hdr['BENCH']
+            self.side  = self.hdr['SIDE']
+
+        self.naxis1 = self.hdr['NAXIS1']
+        self.naxis2 = self.hdr['NAXIS2']
+
+        self.benchside = f'{self.bench}{self.side}'
+
     def process_hdu_data(self, hdu_data: np.ndarray, hdu_header: dict, use_bias: str = None) -> dict:
         """
         Processes data from a specific HDU (Header Data Unit) array.
@@ -478,33 +506,15 @@ class TraceLlamas:
         -----------
         If an error occurs during processing, the method catches the exception, logs the error, and returns a dictionary with the status "failed" and the error message.
         """
-        
+
         try:
             self.bspline_ssets = []
 
-            self.hdr = hdu_header
-            self.data = hdu_data.astype(float)
-            #case sensitive when concerted into a dict for ray processing
-            
-            if not 'COLOR' in self.hdr:
-                camname = self.hdr['CAM_NAME']
-                self.channel = camname.split('_')[1].lower()
-                self.bench = camname.split('_')[0][0]
-                self.side = camname.split('_')[0][1]
-            else:
-                self.channel = self.hdr['COLOR'].lower()
-                self.bench = self.hdr['BENCH']
-                self.side  = self.hdr['SIDE']
-                      
-            self.naxis1 = self.hdr['NAXIS1']
-            self.naxis2 = self.hdr['NAXIS2']
-            
-            self.benchside = f'{self.bench}{self.side}'
-            
+            self.set_hdu_data(hdu_data, hdu_header)
 
             #print(f'Processing {self.channel} channel, {self.bench} bench, {self.side} side')
             #finding the inital comb for the data we are trying to fit
-            
+
             ######New code to subtract background from the data
             if use_bias:
                 if os.path.isfile(use_bias):
@@ -517,35 +527,35 @@ class TraceLlamas:
             print(f'Bias file: {bias_file}')
             #### fix the directory here!
             bias = _grab_bias_hdu(bench=self.bench, side=self.side, color=self.channel, dir=bias_file)
-            
+
             #should we be using the whole bias or just an overscan region?
             bias_data = np.median(bias.data[20:50])
-            
+
             self.data = self.data - bias_data
 
             self.comb = self.find_comb(rownum=self.naxis1/2)
-            
-            
+
+
             self.first_peaks = self.peaks
             self.first_pkht = self.pkht
-            
+
 
             #make sure peaks aren't too close to the edge
             self.updated_peaks = self.first_peaks[np.logical_and(self.first_peaks > 20, self.first_peaks < 2020)]
             pkhts = self.first_pkht[np.logical_and(self.first_peaks > 20, self.first_peaks < 2020)]
 
-            
+
             self.nfibers  = len(self.updated_peaks)
             self.xmax     = self.naxis1-100
 
             ###Note to self: window was originall fitspace here, in principle should be the same thing
             #finding the number of windows along x we want for new tslice
             n_tracefit = np.floor((self.xmax-self.xmin)/self.window).astype(int)
-            
+
             xtrace = self.xmin + self.window * np.arange(n_tracefit)
-            
+
             tracearr = np.zeros(shape=(self.nfibers,n_tracefit))
-            
+
             logger.info(f"Bench {self.bench}{self.side} - {self.channel}")
             logger.info(f"NFibers = {self.nfibers}")
 
@@ -557,25 +567,25 @@ class TraceLlamas:
                 thiscomb = self.find_comb(thisx)
 
                 if itrace == 0:
-                    
+
                     peaks = np.array(self.updated_peaks)
                 else:
                     peaks = tracearr[:,mid_index+itrace-1].astype(int)
 
                 for ifiber, pk_guess in enumerate(peaks):
-    
-                    
+
+
                     if ifiber >= self.nfibers:
                         logger.warning(f"ifiber {ifiber} exceeds nfibers {self.nfibers} for channel {self.channel} Bench {self.bench} side {self.side}")
                         continue
-                    
+
                     #if the guess is too close to the edge, skip
                     ###Shouldn't this not be needed if we exclude peaks too close to the edge?
                     if pk_guess -2 < 0:
                         print('Peak guess too close condition hit')
                         continue
-                    
-                    #taking the weighted sum  
+
+                    #taking the weighted sum
                     pk_centroid = \
                         np.nansum(np.multiply(thiscomb[pk_guess-2:pk_guess+3],pk_guess-2+np.arange(5))) \
                         / np.nansum(thiscomb[pk_guess-2:pk_guess+3])
@@ -586,7 +596,7 @@ class TraceLlamas:
                     else:
                         tracearr[ifiber,mid_index+itrace] = pk_guess
 
-                    
+
 
 
             ######### Now go back and fit from the midpoint backward ######
@@ -602,14 +612,14 @@ class TraceLlamas:
                     if ifiber >= self.nfibers:
                         logger.warning(f"ifiber {ifiber} exceeds nfibers {self.nfibers} for channel {self.channel} Bench {self.bench} side {self.side}, skipping")
                         continue
-                    
+
                     #if the guess is too close to the edge, skip
                     ###Shouldn't this not be needed if we exclude peaks too close to the edge?
                     if pk_guess -2 < 0:
                         print('Peak guess too close condition hit')
                         continue
-                    
-                    #taking the weighted sum  
+
+                    #taking the weighted sum
                     pk_centroid = \
                         np.nansum(np.multiply(thiscomb[pk_guess-2:pk_guess+3],pk_guess-2+np.arange(5))) \
                         / np.nansum(thiscomb[pk_guess-2:pk_guess+3])
@@ -626,14 +636,14 @@ class TraceLlamas:
             #defining the y (peak coord) of the trace for that window along xthe x axis for every fiber
             self.tracearr  = tracearr
             #defines the traces by fitting a spline along the x axis
-            
+
             self.tset      = pydl.xy2traceset(self.xtracefit, self.tracearr, maxdev=0.3)
-            
+
             x2          = np.outer(np.ones(self.nfibers),np.arange(self.naxis1))
             #interpolates the traces to give an x,y position for each fiber along the naxis
-            
+
             self.traces = pydl.traceset2xy(self.tset,xpos=x2, ignore_jump=True)[1]
-            
+
             # --- Point 2: Enforce monotonic ordering of traces ---
             min_gap = 6  # minimum gap in pixels between adjacent fiber traces £was prev 6
             add_gap = 2
@@ -642,11 +652,11 @@ class TraceLlamas:
                     if self.traces[i, col] <= self.traces[i-1, col] + min_gap:
                         LOG.append({f'self.traces[i, col] {self.traces[i, col]} is not within the miniumum gap'} )
                         self.traces[i, col] = self.traces[i-1, col] + min_gap
-            
-            
+
+
             # Filter traces to match expected fiber count
             fiber_list = {
-                '1A': 298, '1B': 300, '2A': 298, 
+                '1A': 298, '1B': 300, '2A': 298,
                 '2B': 297, '3A': 298, '3B': 300, '4A': 300, '4B':298
             }
             expected_count = fiber_list.get(self.benchside)
@@ -662,7 +672,7 @@ class TraceLlamas:
             safe_mid_positions = np.array([np.nan if pos is None else pos for pos in mid_positions])
 
             # Filter out any traces that fall too close to the top or bottom
-            valid_edge_indices = np.where((safe_mid_positions >= min_edge_distance) & 
+            valid_edge_indices = np.where((safe_mid_positions >= min_edge_distance) &
                                           (safe_mid_positions <= (self.naxis2 - min_edge_distance)))[0]
 
             if len(valid_edge_indices) < expected_count:
@@ -689,7 +699,7 @@ class TraceLlamas:
             self.xtracefit = self.xtracefit[keep_indices]
             self.nfibers = len(self.traces)
             print(f"Filtered to {self.nfibers} traces for {self.benchside} after edge trimming.")
-                 
+
 
         except Exception as e:
             tb = traceback.extract_tb(e.__traceback__)
@@ -706,7 +716,7 @@ class TraceLlamas:
 
         result = {"status": "success"}
         return result
-    
+
     def profileFit(self)-> Tuple[np.ndarray, ...]:
         """
         Fits the spatial profile of fibers in the data.
@@ -720,11 +730,11 @@ class TraceLlamas:
                 - bpmask (ndarray): A boolean array representing the bad pixel mask.
         """
 
-        
+
         ref = self.data[12,:]
 
         # Use a working copy of "data" so as not to overwrite that with normalized data
-        data_work = np.copy(self.data) 
+        data_work = np.copy(self.data)
         for i in range(self.naxis2):
             if (i != 12):
                 data_work[i,:] = self.data[i,:] - ref
@@ -732,10 +742,10 @@ class TraceLlamas:
         fiberimg = np.full(self.data.shape, -1, dtype=int)   # Lists the fiber # of each pixel
         profimg  = np.zeros(self.data.shape,dtype=float) # Profile weighting function
         bpmask   = np.zeros(self.data.shape,dtype=bool)  # bad pixel mask
-        
+
         for index, item in enumerate(self.traces):
-            
-            ytrace = item 
+
+            ytrace = item
 
             # Generate a curved "y" image
             yy = np.outer(np.arange(self.naxis2),np.ones(self.naxis1)) \
@@ -756,7 +766,7 @@ class TraceLlamas:
             badmask = np.ones(data_work.shape,dtype=bool)
             profmask = np.zeros(data_work.shape,dtype=bool)
             invvar = np.ones(data_work.shape,dtype=float)
-            
+
             infmask[np.where(np.isinf(data_work))]  = False
             NaNmask[np.where(np.isnan(data_work))] = False
             badmask[np.where(data_work > 20)] = False
@@ -767,10 +777,10 @@ class TraceLlamas:
             inprof = np.where(infmask & profmask & NaNmask & badmask)
 
             # Fit the fiber spatial profile with a bspline
-            
+
             sset,outmask = iterfit(yy[inprof],data_work[inprof],maxiter=6, \
                         invvar=invvar[inprof],kwargs_bspline={'bkspace':0.33})
-            
+
             self.profmask = profmask
             self.inprof = inprof
 
@@ -779,24 +789,24 @@ class TraceLlamas:
             profimg[inprof] = profimg[inprof] + sset.value(yy[inprof])[0]
 
             self.bspline_ssets.append(sset)
-        
+
         self.fiberimg, self.profimg, self.bpmask = fiberimg, profimg, bpmask
-        
+
         return (fiberimg, profimg, bpmask)
-    
+
     def saveTraces(self, outfile='LLAMASTrace.pkl', newpath=None)-> None:
-        
-        
+
+
         if newpath:
-            print(f'Making directory newpath: {newpath}')   
+            print(f'Making directory newpath: {newpath}')
             path = os.path.dirname(newpath)
             os.makedirs(path, exist_ok=True)
             outpath = outpath = os.path.join(newpath, outfile)
         else:
             os.makedirs(CALIB_DIR, exist_ok=True)
             outpath = os.path.join(CALIB_DIR, outfile)
-        
-            
+
+
         print(f'outpath: {outpath}')
 
         if ('.pkl' in outfile):
@@ -807,7 +817,7 @@ class TraceLlamas:
             with h5py.File(outpath, 'w') as f:
                 # Stack all 2D data arrays along a new axis
                 data_stack = np.stack([trace.data for trace in objlist], axis=0)
-                f.create_dataset('data', data=data_stack)  
+                f.create_dataset('data', data=data_stack)
 
                 # Save other attributes
                 f.create_dataset('naxis1', data=[llama.naxis1 for llama in objlist])
@@ -815,8 +825,8 @@ class TraceLlamas:
                 dt = h5py.string_dtype(encoding='utf-8')
                 f.create_dataset('bench', data=[llama.bench for llama in objlist])
         return
-    
-    
+
+
 @ray.remote
 class TraceRay(TraceLlamas):
     """
@@ -830,58 +840,60 @@ class TraceRay(TraceLlamas):
             Processes the HDU data and header, fits the profile, saves the traces, and returns the result.
     """
 
-    
+
     def __init__(self, fitsfile: str) -> None:
         super().__init__(fitsfile)
         self.fitsfile = os.path.basename(fitsfile)
         print(f'fitsfile: {self.fitsfile}')
         return
-    
-    
+
+
     def process_hdu_data(self, hdu_data: np.ndarray, hdu_header: dict, outpath: str = None, use_bias: str = None) -> dict:
         start_time = time.time()
-        
+
+        super().set_hdu_data(hdu_data, hdu_header)
+
+        filename = f'LLAMAS_master_{self.channel.lower()}_{self.bench}_{self.side}_traces.pkl'
+
+        # Check if the file already exists
+        # maybe add a parameter to overwrite the file?
+        if os.path.exists(os.path.join(outpath, filename)):
+            print(f'Skipping processing. Using existing file: {os.path.join(outpath, filename)}')
+            return
+
         result = super().process_hdu_data(hdu_data, hdu_header, use_bias=use_bias)
 
-               
         self.fiberimg, self.profimg, self.bpmask = super().profileFit()
-        
+
         origfile = self.fitsfile.split('.fits')[0]
         color = self.channel.lower()
         print(f'color: {color}')
-        
-        filename = f'LLAMAS_master_{self.channel.lower()}_{self.bench}_{self.side}_traces.pkl'
-        
+
         if outpath:
             os.makedirs(outpath, exist_ok=True)
             super().saveTraces(filename, newpath=outpath)
         else:
             super().saveTraces(filename)
-        
-        
-        
-        
-            
-        
+
         elapsed_time = time.time() - start_time
-        return 
+        return
         if result["status"] != "success":
                 return result
 
-def run_ray_tracing(fitsfile: str, channel: str = None, outpath: str = CALIB_DIR, use_bias: str = None) -> None:
+def run_ray_tracing(fitsfile: str, channel: str = None, outpath: str = CALIB_DIR, use_bias: str = None, QA_dir: str = None) -> None:
 
-    NUMBER_OF_CORES = multiprocessing.cpu_count() 
+    NUMBER_OF_CORES = multiprocessing.cpu_count()
     # ray.init(ignore_reinit_error=True, num_cpus=NUMBER_OF_CORES)
     # Initialize Ray with logging config
     ray.shutdown()  # Clear any existing Ray instances
     ray.init(ignore_reinit_error=True, num_cpus=NUMBER_OF_CORES)
-    
+
     print(f"\nStarting with {NUMBER_OF_CORES} cores available")
     print(f"Current CPU Usage: {psutil.cpu_percent(interval=1)}%")
-    
+
     futures = []
-    results = []    
-    
+    results = []
+
     hdul = process_fits_by_color(fitsfile)
     if channel is not None and 'COLOR' in hdul[1].header:
         hdus = [(hdu.data.astype(float), dict(hdu.header)) for hdu in hdul if hdu.data is not None and hdu.header['COLOR'].lower() == channel.lower()]
@@ -889,44 +901,44 @@ def run_ray_tracing(fitsfile: str, channel: str = None, outpath: str = CALIB_DIR
         hdus = [(hdu.data.astype(float), dict(hdu.header)) for hdu in hdul if hdu.data is not None and hdu.header['CAM_NAME'].split('_')[1].lower() == channel.lower()]
     else:
         hdus = [(hdu.data.astype(float), dict(hdu.header)) for hdu in hdul if hdu.data is not None]
-        
+
     hdu_processors = [TraceRay.remote(fitsfile) for _ in range(len(hdus))]
     print(f"\nProcessing {len(hdus)} HDUs with {NUMBER_OF_CORES} cores")
-        
+
     #hdu_processor = TraceRay.remote(fitsfile)
-        
+
     for index, ((hdu_data, hdu_header), processor) in enumerate(zip(hdus, hdu_processors)):
         future = processor.process_hdu_data.remote(hdu_data, hdu_header, outpath=outpath, use_bias=use_bias)
         futures.append(future)
-    
+
     # Monitor processing
     total_jobs = len(futures)
     completed = 0
-        
+
     # Monitor processing
     print("\nProcessing Status:")
     while futures:
-        
+
         # Print current CPU usage every 5 seconds
         if completed % 5 == 0:
             print(f"CPU Usage: {psutil.cpu_percent(percpu=True)}%")
             print(f"Progress: {completed}/{total_jobs} jobs complete")
-        
-        
+
+
         done_id, futures = ray.wait(futures)
         result = ray.get(done_id[0])
         results.append(result)
         completed += 1
-        
+
     print(f"\nAll {total_jobs} jobs complete")
     print(f"Final CPU Usage: {psutil.cpu_percent(percpu=True)}%")
-    
+
     ray.shutdown()
-    
+
     return
-    
-    
-if __name__ == "__main__":  
+
+
+if __name__ == "__main__":
     os.environ["RAY_RUNTIME_ENV_TEMPORARY_REFERENCE_EXPIRATION_S"] = "1200"
     parser = argparse.ArgumentParser(description='Process LLAMAS FITS files using Ray multiprocessing.')
     parser.add_argument('filename', type=str, help='Path to input FITS file')
@@ -935,20 +947,20 @@ if __name__ == "__main__":
     parser.add_argument('--outpath', type=str, help='Path to save output files')
     parser.add_argument('--bias', type=str, default=None, help='Path to bias file for background subtraction')
     args = parser.parse_args()
-      
-    NUMBER_OF_CORES = multiprocessing.cpu_count() 
+
+    NUMBER_OF_CORES = multiprocessing.cpu_count()
     # ray.init(ignore_reinit_error=True, num_cpus=NUMBER_OF_CORES)
     ray.shutdown()  # Clear any existing Ray instances
     ray.init(ignore_reinit_error=True, num_cpus=NUMBER_OF_CORES)
-    
+
     print(f"\nStarting with {NUMBER_OF_CORES} cores available")
     print(f"Current CPU Usage: {psutil.cpu_percent(interval=1)}%")
-    
+
     futures = []
-    results = []    
-    
+    results = []
+
     fitsfile = args.filename
-    
+
     hdul = process_fits_by_color(fitsfile)
     if args.channel is not None and 'COLOR' in hdul[1].header:
         hdus = [(hdu.data.astype(float), dict(hdu.header)) for hdu in hdul if hdu.data is not None and hdu.header['COLOR'].lower() == args.channel.lower()]
@@ -956,44 +968,43 @@ if __name__ == "__main__":
         hdus = [(hdu.data.astype(float), dict(hdu.header)) for hdu in hdul if hdu.data is not None and hdu.header['CAM_NAME'].split('_')[1].lower() == args.channel.lower()]
     else:
         hdus = [(hdu.data.astype(float), dict(hdu.header)) for hdu in hdul if hdu.data is not None]
-        
-        
+
+
     hdu_processors = [TraceRay.remote(fitsfile) for _ in range(len(hdus))]
     print(f"\nProcessing {len(hdus)} HDUs with {NUMBER_OF_CORES} cores")
-        
+
     #hdu_processor = TraceRay.remote(fitsfile)
-        
+
     for index, ((hdu_data, hdu_header), processor) in enumerate(zip(hdus, hdu_processors)):
         future = processor.process_hdu_data.remote(hdu_data, hdu_header, outpath=args.outpath, use_bias=args.bias)
         futures.append(future)
-    
+
     # Monitor processing
     total_jobs = len(futures)
     completed = 0
-        
+
     # Monitor processing
     print("\nProcessing Status:")
     while futures:
-        
+
         # Print current CPU usage every 5 seconds
         if completed % 5 == 0:
             print(f"CPU Usage: {psutil.cpu_percent(percpu=True)}%")
             print(f"Progress: {completed}/{total_jobs} jobs complete")
-        
-        
+
+
         done_id, futures = ray.wait(futures)
         result = ray.get(done_id[0])
         results.append(result)
         completed += 1
-        
+
     print(f"\nAll {total_jobs} jobs complete")
     print(f"Final CPU Usage: {psutil.cpu_percent(percpu=True)}%")
-    
-    ray.shutdown()
-    
-    
-    
-    
 
-    
-        
+    ray.shutdown()
+
+
+
+
+
+
